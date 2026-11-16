@@ -14,7 +14,7 @@ atelier() { docker compose exec -T pipeline python atelier.py "$@"; }
 sql() { docker compose exec -T postgres psql -U "${POSTGRES_USER:-bikeshare}" -tAc "$1"; }
 json() { python3 -c "import json, sys; print(json.load(sys.stdin)$1)"; }
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
-served_version() { curl -sf "$API/model" | json "['version']"; }
+served_version() { curl -sf --retry 5 --retry-delay 2 "$API/model" | json "['version']"; }
 wait_until() {  # wait_until <secondes> <description> <commande…>
   local deadline=$((SECONDS + $1)) what=$2; shift 2
   until "$@" >/dev/null 2>&1; do
@@ -22,7 +22,9 @@ wait_until() {  # wait_until <secondes> <description> <commande…>
     sleep 3
   done
 }
-version_is() { [ "$(served_version)" = "$1" ]; }
+version_is() { [ "$(curl -sf "$API/model" | json "['version']")" = "$1" ]; }
+# Chaque worker Uvicorn suit l'alias de son côté : plusieurs requêtes pour les toucher tous.
+all_workers() { for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do "$@" || return 1; done; }
 
 step "1. Démarrage : données téléchargées, historique livré, déploiements servis"
 wait_until 300 "déploiement bike-pipeline" curl -sf http://localhost:4200/api/deployments/name/bike-pipeline/bike-pipeline
@@ -30,7 +32,7 @@ wait_until 300 "déploiement bike-pipeline" curl -sf http://localhost:4200/api/d
 
 step "2. Premier entraînement orchestré par Prefect, promotion et chargement par l'API"
 atelier trigger
-wait_until 120 "modèle chargé par l'API" curl -sf "$API/ready"
+wait_until 120 "modèle chargé par tous les workers de l'API" all_workers curl -sf "$API/ready"
 first=$(served_version)
 echo "Version servie : v$first"
 
@@ -58,7 +60,7 @@ atelier replay --count 2
 atelier trigger
 second=$(sql "SELECT model_version FROM pipeline_runs WHERE status = 'SUCCEEDED' ORDER BY id DESC LIMIT 1")
 [ "$(sql "SELECT promoted FROM pipeline_runs WHERE model_version = '$second'")" = t ] || fail "v$second non promue"
-wait_until 60 "rechargement de v$second par l'API" version_is "$second"
+wait_until 60 "rechargement de v$second par l'API" all_workers version_is "$second"
 echo "Version servie : v$second (précédente v$first)"
 
 step "6. Incident : MLflow indisponible"
@@ -73,7 +75,7 @@ atelier trigger  # le snapshot intégré pendant la panne est réentraîné
 step "7. Retour arrière vers la version précédente"
 docker compose exec -T pipeline python select_model.py --rollback --actor recette --reason "démonstration du retour arrière"
 target=$(sql "SELECT to_version FROM model_events ORDER BY id DESC LIMIT 1")
-wait_until 60 "retour de l'API à v$target" version_is "$target"
+wait_until 60 "retour de l'API à v$target" all_workers version_is "$target"
 echo "Version servie : v$target"
 
 step "8. Charge courte (Locust, 15 s, aucun échec toléré)"
