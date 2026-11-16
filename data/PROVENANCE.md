@@ -23,7 +23,7 @@ Le `Readme.txt` de l'archive impose de citer :
 
 ## Récupération
 
-Les données ne sont pas versionnées dans le dépôt. `bikeshare download` :
+Les données ne sont pas versionnées dans le dépôt. `python atelier.py download` :
 
 1. télécharge l'archive officielle depuis l'URL de `configs/pipeline.yaml` ;
 2. vérifie son SHA-256, puis celui de `hour.csv`, contre `manifest.json` ;
@@ -40,7 +40,7 @@ un fichier dont l'empreinte diffère de celle validée le 16 novembre 2026.
 | Lots rejoués | 2011-01 → 2012-10 (22 mois) | Simulent l'arrivée mensuelle de nouvelles données |
 | Corpus de qualification | 2012-11, 2012-12 (1 460 h) | Gelé, empreinté, jamais appris : compare toutes les versions |
 
-**Rejeu.** `bikeshare replay` (ou le flow planifié `bike-replay`) dépose le mois
+**Rejeu.** `python atelier.py replay` (ou le flow planifié `bike-replay`) dépose le mois
 suivant dans `data/landing/`, sous forme de copie exacte des lignes d'origine.
 Le jeu est historique : la simulation reproduit un flux, pas une collecte réelle.
 
