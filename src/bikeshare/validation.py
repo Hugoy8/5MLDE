@@ -101,6 +101,8 @@ def _business_rules(frame: pd.DataFrame, known_keys: set[tuple[str, int]]) -> li
     dates = pd.to_datetime(frame["dteday"], errors="coerce", format="%Y-%m-%d")
     fail("mnth cohérent avec dteday", dates.dt.month != pd.to_numeric(frame["mnth"], errors="coerce"))
     fail("yr cohérent avec dteday", dates.dt.year - 2011 != pd.to_numeric(frame["yr"], errors="coerce"))
+    working = (frame["holiday"] == 0) & ~frame["weekday"].isin([0, 6])
+    fail("workingday cohérent avec holiday et weekday", working.astype(int) != frame["workingday"])
     if known_keys:
         keys = pd.Series(list(zip(frame["dteday"].astype(str), frame["hr"], strict=True)), index=frame.index)
         fail("heure déjà intégrée par un lot précédent", keys.isin(known_keys))
