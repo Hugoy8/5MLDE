@@ -1,4 +1,5 @@
 """Configuration : fichier YAML versionné + adresses des services par variables d'environnement."""
+
 from __future__ import annotations
 
 import os
@@ -16,6 +17,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     config_file = Path(path or os.environ.get("BIKESHARE_CONFIG", DEFAULT_CONFIG)).resolve()
     config = yaml.safe_load(config_file.read_text(encoding="utf-8"))
     base = config_file.parent
+    config["file"] = config_file
     data = config["data"]
     data["dir"] = (base / data["dir"]).resolve()
     data["manifest"] = (base / data["manifest"]).resolve()
