@@ -1,0 +1,15 @@
+.git
+.venv
+.github
+.idea
+**/__pycache__
+.pytest_cache
+.ruff_cache
+correction-tp1-tp3
+data/*
+!data/manifest.json
+*.ipynb
+docs
+loadtest
+tests
+mlruns

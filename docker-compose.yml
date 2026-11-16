@@ -1,0 +1,177 @@
+# Pile complète : `docker compose up -d --build`.
+# Les ports ne sont publiés que sur 127.0.0.1. Les valeurs par défaut conviennent
+# au poste local ; les surcharger dans un fichier .env (voir .env.example).
+name: bikeshare
+
+x-app-env: &app-env
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-bikeshare}:${POSTGRES_PASSWORD:-bikeshare}@postgres:5432/${POSTGRES_DB:-bikeshare}
+  PREFECT_API_URL: http://prefect:4200/api
+  ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+  # Échouer vite si MLflow tombe, au lieu des ~2 min de reprises par défaut du client.
+  MLFLOW_HTTP_REQUEST_MAX_RETRIES: "2"
+  MLFLOW_HTTP_REQUEST_TIMEOUT: "30"
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bikeshare}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bikeshare}
+      POSTGRES_DB: ${POSTGRES_DB:-bikeshare}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    ports:
+      - 127.0.0.1:${POSTGRES_PORT:-5432}:5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    restart: unless-stopped
+    command:
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5000
+      - --workers=2
+      - --backend-store-uri=sqlite:////mlflow/mlflow.db
+      - --serve-artifacts
+      - --artifacts-destination=/mlflow/artifacts
+      - --allowed-hosts=localhost:*,127.0.0.1:*,mlflow:5000
+    volumes:
+      - mlflow_data:/mlflow
+    ports:
+      - 127.0.0.1:${MLFLOW_PORT:-5050}:5000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=5)"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  prefect:
+    image: prefecthq/prefect:3.9.3-python3.12
+    restart: unless-stopped
+    command: ["prefect", "server", "start", "--host", "0.0.0.0", "--port", "4200"]
+    environment:
+      PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://${POSTGRES_USER:-bikeshare}:${POSTGRES_PASSWORD:-bikeshare}@postgres:5432/prefect
+      PREFECT_UI_API_URL: http://localhost:${PREFECT_PORT:-4200}/api
+      PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+    ports:
+      - 127.0.0.1:${PREFECT_PORT:-4200}:4200
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4200/api/health', timeout=5)"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  # Télécharge les données, livre l'historique initial puis sert les flows planifiés.
+  pipeline:
+    build: &build
+      context: .
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+    image: bikeshare:latest
+    restart: unless-stopped
+    command: ["python", "atelier.py", "serve"]
+    environment:
+      <<: *app-env
+      BIKESHARE_SCHEDULES: ${BIKESHARE_SCHEDULES:-on}
+    volumes:
+      - bikeshare_data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+      prefect:
+        condition: service_healthy
+
+  api:
+    build: *build
+    image: bikeshare:latest
+    restart: unless-stopped
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--workers", "${API_WORKERS:-2}", "--no-access-log"]
+    environment:
+      <<: *app-env
+      MODEL_REFRESH_SECONDS: "15"
+      # Une prédiction unitaire ne gagne rien au parallélisme OpenMP : sans cette limite,
+      # chaque worker lance autant de threads que de cœurs de l'hôte (sur-souscription).
+      OMP_NUM_THREADS: ${API_OMP_THREADS:-1}
+    cpus: ${API_CPUS:-2}
+    mem_limit: ${API_MEMORY:-1g}
+    ports:
+      - 127.0.0.1:${API_PORT:-8000}:8000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  grafana:
+    image: grafana/grafana:13.3.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/bikeshare.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      POSTGRES_DB: ${POSTGRES_DB:-bikeshare}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/etc/grafana/dashboards:ro
+    ports:
+      - 127.0.0.1:${GRAFANA_PORT:-3000}:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Interface Locust (http://localhost:8089) ; les campagnes chiffrées : loadtest/benchmark.py.
+  locust:
+    image: locustio/locust:2.47.0
+    restart: unless-stopped
+    command: ["-f", "/mnt/locust/locustfile.py", "--host", "http://api:8000"]
+    environment:
+      CORPUS_PATH: /data/qualification/corpus.csv
+    volumes:
+      - ./loadtest:/mnt/locust:ro
+      - bikeshare_data:/data:ro
+    ports:
+      - 127.0.0.1:${LOCUST_PORT:-8089}:8089
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  mlflow_data:
+  bikeshare_data:
+  grafana_data:

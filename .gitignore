@@ -1,0 +1,26 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.DS_Store
+.idea/
+.vscode/
+.env
+
+# Correction des TP fournie par l'enseignant : référence locale, hors dépôt
+correction-tp1-tp3/
+
+# Données téléchargées et produites : reconstruites par `python atelier.py download`
+data/*
+!data/manifest.json
+!data/PROVENANCE.md
+!data/DICTIONNAIRE.md
+
+mlruns/
+mlartifacts/
+*.db
+*.sqlite
+loadtest/out/
+predictions.csv
