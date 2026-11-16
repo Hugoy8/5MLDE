@@ -1,0 +1,51 @@
+[project]
+name = "bikeshare"
+version = "1.0.0"
+description = "Chaîne MLOps de prévision des locations horaires de vélos (UCI Bike Sharing)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "pandas>=2.2,<3",
+  "numpy>=2.2,<3",
+  "scikit-learn>=1.6,<2",
+  "pyyaml>=6.0",
+  "great-expectations>=1.23,<2",
+  "mlflow>=3.16,<4",
+  "prefect>=3.9,<4",
+  "fastapi>=0.139,<1",
+  "uvicorn[standard]>=0.50,<1",
+  "sqlalchemy>=2.0,<3",
+  "psycopg[binary]>=3.2,<4",
+  "httpx>=0.28,<1",
+]
+
+[project.scripts]
+bikeshare = "bikeshare.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "ruff>=0.15",
+  "locust>=2.40",
+  "jupyterlab>=4.4",
+  "ipykernel>=6.29",
+  "matplotlib>=3.10",
+  "nbclient>=0.10",
+  "nbformat>=5.10",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning", "ignore::UserWarning"]
