@@ -7,17 +7,18 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app \
     MLFLOW_DISABLE_AGENT_HINT=1
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --no-install-project
-COPY README.md ./
-COPY src ./src
 RUN uv sync --locked --no-dev
 COPY configs ./configs
 COPY policies ./policies
 COPY data/manifest.json ./data/manifest.json
+COPY src ./src
+COPY api ./api
+COPY main.py atelier.py qualify.py select_model.py predict.py ./
 
 # Utilisateur non root ; /data reçoit le volume des données (téléchargées au démarrage).
 RUN useradd --create-home --uid 1000 app && mkdir /data && chown app /data
@@ -27,4 +28,4 @@ ENV BIKESHARE_DATA_DIR=/data
 ARG GIT_COMMIT=dev
 ENV GIT_COMMIT=$GIT_COMMIT
 EXPOSE 8000
-CMD ["uvicorn", "bikeshare.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

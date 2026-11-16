@@ -10,7 +10,7 @@ API=http://localhost:8000
 
 step() { printf '\n==> %s\n' "$*"; }
 fail() { printf 'ÉCHEC : %s\n' "$*" >&2; exit 1; }
-bikeshare() { docker compose exec -T pipeline bikeshare "$@"; }
+atelier() { docker compose exec -T pipeline python atelier.py "$@"; }
 sql() { docker compose exec -T postgres psql -U "${POSTGRES_USER:-bikeshare}" -tAc "$1"; }
 json() { python3 -c "import json, sys; print(json.load(sys.stdin)$1)"; }
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
@@ -29,7 +29,7 @@ wait_until 300 "déploiement bike-pipeline" curl -sf http://localhost:4200/api/d
 [ "$(docker compose exec -T pipeline sh -c 'ls /data/landing | wc -l')" -ge 14 ] || fail "historique initial absent"
 
 step "2. Premier entraînement orchestré par Prefect, promotion et chargement par l'API"
-bikeshare trigger
+atelier trigger
 wait_until 120 "modèle chargé par l'API" curl -sf "$API/ready"
 first=$(served_version)
 echo "Version servie : v$first"
@@ -48,14 +48,14 @@ invalid="${EXAMPLE/0.45/1.45}"
 [ "$(status "$API/predict" -H 'content-type: application/json' -d "$invalid")" = 422 ] || fail "entrée invalide acceptée"
 
 step "4. Incident : lot de données invalide"
-bikeshare inject-bad-batch
-if bikeshare trigger; then fail "le lot corrompu n'a pas interrompu l'entraînement"; fi
+atelier inject-bad-batch
+if atelier trigger; then fail "le lot corrompu n'a pas interrompu l'entraînement"; fi
 [ "$(sql "SELECT count(*) FROM alerts WHERE message LIKE '%quarantaine%'")" -ge 1 ] || fail "alerte absente"
-docker compose exec -T pipeline sh -c 'ls /data/rejected/*corrupt.report.json'
+docker compose exec -T pipeline sh -c 'ls /data/rejected/*corrupt-*.json'
 
 step "5. Arrivée de deux mois : nouvelle version qualifiée puis promue"
-bikeshare replay --count 2
-bikeshare trigger
+atelier replay --count 2
+atelier trigger
 second=$(sql "SELECT model_version FROM pipeline_runs WHERE status = 'SUCCEEDED' ORDER BY id DESC LIMIT 1")
 [ "$(sql "SELECT promoted FROM pipeline_runs WHERE model_version = '$second'")" = t ] || fail "v$second non promue"
 wait_until 60 "rechargement de v$second par l'API" version_is "$second"
@@ -63,15 +63,15 @@ echo "Version servie : v$second (précédente v$first)"
 
 step "6. Incident : MLflow indisponible"
 docker compose stop mlflow
-bikeshare replay
-if bikeshare trigger; then fail "le pipeline a réussi sans MLflow"; fi
+atelier replay
+if atelier trigger; then fail "le pipeline a réussi sans MLflow"; fi
 [ "$(sql "SELECT count(*) FROM alerts WHERE message LIKE '%MLflow injoignable%'")" -ge 1 ] || fail "alerte MLflow absente"
 [ "$(status "$API/predict" -H 'content-type: application/json' -d "$EXAMPLE")" = 200 ] || fail "l'API a cessé de servir"
 docker compose up -d --wait mlflow
-bikeshare trigger  # le snapshot intégré pendant la panne est réentraîné
+atelier trigger  # le snapshot intégré pendant la panne est réentraîné
 
 step "7. Retour arrière vers la version précédente"
-bikeshare rollback --actor recette --reason "démonstration du retour arrière"
+docker compose exec -T pipeline python select_model.py --rollback --actor recette --reason "démonstration du retour arrière"
 target=$(sql "SELECT to_version FROM model_events ORDER BY id DESC LIMIT 1")
 wait_until 60 "retour de l'API à v$target" version_is "$target"
 echo "Version servie : v$target"
