@@ -210,12 +210,16 @@ uv run --locked python predict.py --input heures.csv --output predictions.csv
 
 ## Intégration continue
 
-`.github/workflows/ci.yml`, à chaque push et pull request :
+Trois workflows indépendants, lancés en parallèle à chaque push sur `main` et pull request :
 
-1. **Lint et tests** : `uv sync --locked`, ruff, pytest ;
-2. **Recette de bout en bout** : construction de l'image, `docker compose up --wait`, puis
-   `scripts/e2e.sh` (nominal, lot invalide, MLflow indisponible, retour arrière, charge courte,
-   traces et dashboard). Les journaux des services sont publiés en artefact.
+| Workflow | Fichier | Contenu |
+|---|---|---|
+| Lint | `.github/workflows/lint.yml` | `uv sync --locked`, `ruff check`, `ruff format --check` |
+| Unit tests | `.github/workflows/unit-tests.yml` | `pytest` : 45 tests sans Docker ni réseau (données, contrôles, modèle, politique, API, flow Prefect) |
+| E2E tests | `.github/workflows/e2e-tests.yml` | construction de l'image, `docker compose up --wait`, puis `scripts/e2e.sh` (nominal, lot invalide, MLflow indisponible, retour arrière, charge courte, traces et dashboard) ; journaux des services publiés en artefact |
+
+Les actions tierces sont épinglées sur un SHA de commit et les workflows n'ont qu'un accès en
+lecture au dépôt.
 
 ## Se repérer dans le code
 
