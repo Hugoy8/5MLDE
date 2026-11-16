@@ -31,7 +31,7 @@ from bikeshare.api.schemas import (
     Prediction,
     PredictionResponse,
 )
-from bikeshare.config import load_config
+from bikeshare.config import configure_logging, load_config
 from bikeshare.training import FEATURES
 
 LOGGER = logging.getLogger("bikeshare.api")
@@ -93,6 +93,7 @@ def create_app(champion: ChampionModel | None = None, engine: Engine | None = No
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        configure_logging()
         interval = float(os.environ.get("MODEL_REFRESH_SECONDS", "30"))
         if interval > 0:
             threading.Thread(target=champion.watch, args=(interval, stop), daemon=True).start()

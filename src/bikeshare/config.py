@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     base = config_file.parent
     config["file"] = config_file
     data = config["data"]
-    data["dir"] = (base / data["dir"]).resolve()
+    data["dir"] = Path(os.environ.get("BIKESHARE_DATA_DIR") or base / data["dir"]).resolve()
     data["manifest"] = (base / data["manifest"]).resolve()
     config["registry"]["policy"] = (base / config["registry"]["policy"]).resolve()
     return config
@@ -31,3 +32,9 @@ def tracking_uri() -> str:
 
 def database_url() -> str:
     return os.environ.get("DATABASE_URL", "postgresql+psycopg://bikeshare:bikeshare@localhost:5432/bikeshare")
+
+
+def configure_logging() -> None:
+    """Journaux du projet en INFO, bibliothèques (httpx, GX, MLflow) en WARNING."""
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
+    logging.getLogger("bikeshare").setLevel(logging.INFO)

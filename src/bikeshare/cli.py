@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import logging
+import os
 import sys
 
 
@@ -27,18 +27,18 @@ def _run(argv: list[str] | None) -> None:
     commands.add_parser("run", help="exécuter le pipeline dans ce processus")
     trigger = commands.add_parser("trigger", help="déclencher le déploiement bike-pipeline et attendre")
     trigger.add_argument("--timeout", type=float, default=900)
-    serve = commands.add_parser("serve", help="servir les déploiements planifiés (processus long)")
-    serve.add_argument("--no-schedules", action="store_true", help="déclenchement manuel uniquement")
+    commands.add_parser("serve", help="servir les déploiements Prefect (processus long)")
     for name in ("promote", "rollback"):
         command = commands.add_parser(name, help=f"{name} de l'alias champion")
         command.add_argument("--version", required=name == "promote")
         command.add_argument("--actor", required=True)
         command.add_argument("--reason", required=True)
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s : %(message)s")
 
     from bikeshare import data
-    from bikeshare.config import load_config
+    from bikeshare.config import configure_logging, load_config
+
+    configure_logging()
 
     if args.command == "download":
         print(data.download(load_config(args.config)))
@@ -61,7 +61,8 @@ def _run(argv: list[str] | None) -> None:
     elif args.command == "serve":
         from bikeshare.flows import serve_deployments
 
-        serve_deployments(args.config, schedules=not args.no_schedules)
+        # BIKESHARE_SCHEDULES=off : déploiements sans planification (déclenchement manuel, CI).
+        serve_deployments(args.config, schedules=os.environ.get("BIKESHARE_SCHEDULES", "on") != "off")
     else:
         from bikeshare import db, registry
 
