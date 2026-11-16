@@ -954,7 +954,7 @@
     {
       "id": 19,
       "type": "stat",
-      "title": "Dernier lot intégré",
+      "title": "Données jusqu'au",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "bikeshare-pg"
@@ -975,7 +975,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT replace(replace(batches ->> (json_array_length(batches) - 1), 'hour-', ''), '.csv', '') AS value FROM pipeline_runs WHERE status IN ('SUCCEEDED', 'SKIPPED') AND json_array_length(batches) > 0 ORDER BY finished_at DESC LIMIT 1"
+          "rawSql": "SELECT data_until AS value FROM pipeline_runs WHERE data_until IS NOT NULL ORDER BY finished_at DESC LIMIT 1"
         }
       ],
       "description": "",
@@ -1032,7 +1032,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT finished_at AS fin, status AS statut, round(extract(epoch FROM finished_at - started_at)::numeric, 1) AS \"durée (s)\", batches::text AS lots, rows_curated AS lignes, model_version AS version, round(test_mae::numeric, 2) AS \"MAE test\", round(qualification_mae::numeric, 2) AS \"MAE qualif.\", round(baseline_mae::numeric, 2) AS \"MAE baseline\", decision AS \"décision\", promoted AS promue, error AS erreur FROM pipeline_runs WHERE $__timeFilter(finished_at) ORDER BY finished_at DESC LIMIT 100"
+          "rawSql": "SELECT finished_at AS fin, status AS statut, round(extract(epoch FROM finished_at - started_at)::numeric, 1) AS \"durée (s)\", batches::text AS \"lots intégrés\", data_until AS \"données jusqu'au\", rows_curated AS lignes, model_version AS version, round(test_mae::numeric, 2) AS \"MAE test\", round(qualification_mae::numeric, 2) AS \"MAE qualif.\", round(baseline_mae::numeric, 2) AS \"MAE baseline\", decision AS \"décision\", promoted AS promue, error AS erreur FROM pipeline_runs WHERE $__timeFilter(finished_at) ORDER BY finished_at DESC LIMIT 100"
         }
       ],
       "description": "",

@@ -79,6 +79,7 @@ pipeline_runs = Table(
     Column("status", String(16), nullable=False),
     Column("batches", JSON),
     Column("rows_curated", Integer),
+    Column("data_until", String(10)),
     Column("mlflow_run_id", String(64)),
     Column("model_version", String(16)),
     Column("test_mae", Float),

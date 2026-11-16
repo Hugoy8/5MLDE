@@ -164,6 +164,7 @@ def pipeline(config_path: str | None = None) -> dict[str, Any]:
         "started_at": started_at,
         "batches": batches,
         "rows_curated": len(frame),
+        "data_until": frame["dteday"].max(),
     }
     try:
         result = train_model(config, frame, corpus)
