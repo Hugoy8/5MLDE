@@ -154,7 +154,7 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "Erreurs serveur (5xx)",
+      "title": "Erreurs 5xx",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "bikeshare-pg"
@@ -326,7 +326,7 @@
           "calcs": [
             "lastNotNull"
           ],
-          "fields": "",
+          "fields": "/.*/",
           "values": false
         },
         "colorMode": "background",
@@ -660,7 +660,7 @@
     {
       "id": 14,
       "type": "stat",
-      "title": "Exécutions réussies",
+      "title": "Runs réussis",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "bikeshare-pg"
@@ -717,7 +717,7 @@
     {
       "id": 15,
       "type": "stat",
-      "title": "Exécutions en échec",
+      "title": "Runs en échec",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "bikeshare-pg"
@@ -839,7 +839,7 @@
     {
       "id": 17,
       "type": "stat",
-      "title": "Champion (registre)",
+      "title": "Champion",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "bikeshare-pg"
@@ -884,7 +884,7 @@
           "calcs": [
             "lastNotNull"
           ],
-          "fields": "",
+          "fields": "/.*/",
           "values": false
         },
         "colorMode": "background",
@@ -896,7 +896,7 @@
     {
       "id": 18,
       "type": "stat",
-      "title": "MAE qualification champion",
+      "title": "MAE champion",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "bikeshare-pg"
@@ -999,7 +999,7 @@
           "calcs": [
             "lastNotNull"
           ],
-          "fields": "",
+          "fields": "/.*/",
           "values": false
         },
         "colorMode": "background",
@@ -1106,7 +1106,7 @@
     {
       "id": 22,
       "type": "table",
-      "title": "Promotions et retours arrière",
+      "title": "Sélections et retours arrière",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "bikeshare-pg"
