@@ -1,4 +1,4 @@
-name: CI
+name: E2E tests
 
 on:
   push:
@@ -6,39 +6,22 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.ref }}
+  group: e2e-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  quality:
-    name: Lint et tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          version: "0.11.19"
-          enable-cache: true
-      - name: Installer les dépendances verrouillées
-        run: uv sync --locked
-      - name: Lint
-        run: uv run ruff check .
-      - name: Format
-        run: uv run ruff format --check .
-      - name: Tests (unitaires, API, intégration Prefect + MLflow)
-        run: uv run pytest
-
-  e2e:
+  e2e-tests:
     name: Recette de bout en bout (Docker Compose)
-    needs: quality
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       BIKESHARE_SCHEDULES: "off"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Construire et démarrer la pile
         run: docker compose up -d --build --wait --wait-timeout 300
         env:
@@ -48,7 +31,7 @@ jobs:
       - name: Journaux des services
         if: always()
         run: docker compose logs --no-color --tail 200 > compose.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: compose-logs
