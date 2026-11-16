@@ -39,10 +39,13 @@ prediction=$(curl -sf "$API/predict" -H 'content-type: application/json' -d "$EX
 echo "$prediction"
 id=$(echo "$prediction" | json "['prediction_id']")
 [ "$(echo "$prediction" | json "['model_version']")" = "$first" ] || fail "version absente de la réponse"
-[ "$(status "$API/predict/batch" -H 'content-type: application/json' -d "{\"instances\":[$EXAMPLE,$EXAMPLE]}")" = 200 ] || fail "lot"
-[ "$(status "$API/feedback" -H 'content-type: application/json' -d "{\"prediction_id\":\"$id\",\"actual_cnt\":580}")" = 201 ] || fail "feedback"
-[ "$(status "$API/feedback" -H 'content-type: application/json' -d "{\"prediction_id\":\"$id\",\"actual_cnt\":580}")" = 409 ] || fail "doublon de feedback"
-[ "$(status "$API/predict" -H 'content-type: application/json' -d "${EXAMPLE/0.45/1.45}")" = 422 ] || fail "entrée invalide acceptée"
+batch="{\"instances\":[$EXAMPLE,$EXAMPLE]}"
+feedback="{\"prediction_id\":\"$id\",\"actual_cnt\":580}"
+invalid="${EXAMPLE/0.45/1.45}"
+[ "$(status "$API/predict/batch" -H 'content-type: application/json' -d "$batch")" = 200 ] || fail "lot"
+[ "$(status "$API/feedback" -H 'content-type: application/json' -d "$feedback")" = 201 ] || fail "feedback"
+[ "$(status "$API/feedback" -H 'content-type: application/json' -d "$feedback")" = 409 ] || fail "doublon de feedback"
+[ "$(status "$API/predict" -H 'content-type: application/json' -d "$invalid")" = 422 ] || fail "entrée invalide acceptée"
 
 step "4. Incident : lot de données invalide"
 bikeshare inject-bad-batch
