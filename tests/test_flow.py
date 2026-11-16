@@ -152,3 +152,28 @@ def test_unavailable_tracking_server_fails_the_run_with_an_alert(stack, monkeypa
         pipeline(config_path)
     assert "MLflow injoignable" in table("alerts")[0]["message"]
     assert len(list(acquisition.paths(config)["landing"].glob("*.csv"))) == 2, "aucun lot consommé"
+
+
+def test_main_chains_the_four_stages_and_predict_reloads_the_champion(stack, tmp_path):
+    import main
+    import predict
+
+    config, config_path = stack
+    acquisition.replay(config, 2)
+    report = main.main(config_path)
+    assert report.version == "1" and report.metrics["validation"]["mae"] > 0
+    assert main.main(config_path) is None, "snapshot déjà entraîné : rien à refaire"
+
+    registry.qualify_version(config, report.model_name, report.version)
+    registry.select_version(config, report.model_name, report.version, actor="test", reason="premier modèle")
+    hours = tmp_path / "heures.csv"
+    make_hours(["2012-11"], seed=9).head(48).to_csv(hours, index=False)
+    output = predict.predict(
+        str(hours), str(tmp_path / "predictions.csv"), f"models:/{report.model_name}@champion"
+    )
+    assert len(output) == 48 and (output["predicted_cnt"] >= 0).all()
+
+    invalid = make_hours(["2012-11"]).head(3).assign(hum=1.7)
+    invalid.to_csv(hours, index=False)
+    with pytest.raises(ValueError, match="hum"):
+        predict.predict(str(hours), str(tmp_path / "invalide.csv"), f"models:/{report.model_name}@champion")
