@@ -104,6 +104,9 @@ services:
     environment:
       <<: *app-env
       MODEL_REFRESH_SECONDS: "15"
+      # Une prédiction unitaire ne gagne rien au parallélisme OpenMP : sans cette limite,
+      # chaque worker lance autant de threads que de cœurs de l'hôte (sur-souscription).
+      OMP_NUM_THREADS: ${API_OMP_THREADS:-1}
     cpus: ${API_CPUS:-2}
     mem_limit: ${API_MEMORY:-1g}
     ports:
