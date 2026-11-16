@@ -3,6 +3,7 @@
 Les fichiers produits sont des sous-ensembles de lignes du CSV d'origine, copiées
 octet pour octet : leurs empreintes ne dépendent pas de la version de pandas.
 """
+
 from __future__ import annotations
 
 import hashlib
