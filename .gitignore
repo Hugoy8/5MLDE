@@ -16,6 +16,7 @@ correction-tp1-tp3/
 data/*
 !data/manifest.json
 !data/PROVENANCE.md
+!data/DICTIONNAIRE.md
 
 mlruns/
 mlartifacts/
