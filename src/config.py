@@ -1,4 +1,4 @@
-"""Configuration : fichier YAML versionné + adresses des services par variables d'environnement."""
+"""Configuration : fichier YAML versionné, adresses des services par variables d'environnement."""
 
 from __future__ import annotations
 
@@ -9,13 +9,15 @@ from typing import Any
 
 import yaml
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = PROJECT_ROOT / "configs" / "pipeline.yaml"
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
-    """Lire la configuration et résoudre ses chemins depuis le dossier du fichier."""
+    """Lire la configuration ; les chemins se résolvent depuis le fichier, pas le dossier courant."""
     config_file = Path(path or os.environ.get("BIKESHARE_CONFIG", DEFAULT_CONFIG)).resolve()
+    if not config_file.is_file():
+        raise FileNotFoundError(f"Fichier de configuration introuvable : {config_file}")
     config = yaml.safe_load(config_file.read_text(encoding="utf-8"))
     base = config_file.parent
     config["file"] = config_file
@@ -37,4 +39,5 @@ def database_url() -> str:
 def configure_logging() -> None:
     """Journaux du projet en INFO, bibliothèques (httpx, GX, MLflow) en WARNING."""
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
-    logging.getLogger("bikeshare").setLevel(logging.INFO)
+    logging.getLogger("src").setLevel(logging.INFO)
+    logging.getLogger("api").setLevel(logging.INFO)

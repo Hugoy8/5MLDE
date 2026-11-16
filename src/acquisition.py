@@ -1,4 +1,4 @@
-"""Données : téléchargement vérifié, corpus de qualification gelé et rejeu mensuel des lots.
+"""Acquisition : téléchargement vérifié, corpus de qualification gelé et rejeu mensuel des lots.
 
 Les fichiers produits sont des sous-ensembles de lignes du CSV d'origine, copiées
 octet pour octet : leurs empreintes ne dépendent pas de la version de pandas.
@@ -40,6 +40,7 @@ def paths(config: dict[str, Any]) -> dict[str, Path]:
         "processed": root / "processed",
         "rejected": root / "rejected",
         "curated": root / "curated" / "hour.csv",
+        "diagnostics": root / "diagnostics",
     }
 
 
@@ -94,7 +95,7 @@ def download(config: dict[str, Any], force: bool = False) -> Path:
 def _months(config: dict[str, Any]) -> tuple[bytes, dict[str, list[bytes]]]:
     files = paths(config)
     if not files["raw"].is_file():
-        raise FileNotFoundError(f"{files['raw']} absent : lancer `bikeshare download`.")
+        raise FileNotFoundError(f"{files['raw']} absent : lancer `python atelier.py download`.")
     header, rows = _split_lines(files["raw"].read_bytes())
     reserved = set(config["data"]["qualification_months"])
     months: dict[str, list[bytes]] = {}

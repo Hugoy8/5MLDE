@@ -1,11 +1,13 @@
-"""Contrôles qualité (Great Expectations) appliqués avant tout prétraitement.
+"""Validation des données avec Great Expectations (GX Core 1.x), avant tout prétraitement.
 
-Un lot non conforme est mis en quarantaine et l'entraînement n'est pas lancé.
+Un lot non conforme est mis en quarantaine et l'entraînement n'a pas lieu.
 """
 
 from __future__ import annotations
 
+import json
 import logging
+import pathlib
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -52,12 +54,12 @@ COUNTS = ["casual", "registered", "cnt"]
 MAX_ROWS_PER_BATCH = 31 * 24
 
 
-class DataValidationError(RuntimeError):
-    """Au moins un lot ne respecte pas le contrat : l'entraînement est interrompu."""
+class ValidationError(RuntimeError):
+    """Une expectation bloquante a échoué : le pipeline doit s'arrêter."""
 
-    def __init__(self, message: str, reports: list[dict[str, Any]]):
+    def __init__(self, message: str, report: dict[str, Any] | None = None) -> None:
         super().__init__(message)
-        self.reports = reports
+        self.report = report or {}
 
 
 def _suite(max_rows: int | None) -> gx.ExpectationSuite:
@@ -148,3 +150,20 @@ def validate_frame(
         "gx_expectations": statistics["evaluated_expectations"],
         "failures": failures,
     }
+
+
+def summarize(report: dict[str, Any]) -> str:
+    """Résumé lisible des contrôles en échec, pour l'erreur, l'alerte et les journaux."""
+    return " ; ".join(
+        f"{f['expectation']}({f['column'] or ''}) x{f['unexpected_count']}" for f in report["failures"]
+    )
+
+
+def write_report(report: dict[str, Any], diagnostics_dir: str | pathlib.Path, prefix: str) -> pathlib.Path:
+    """Le rapport de validation est écrit même en cas de rejet : il sert au diagnostic."""
+    directory = pathlib.Path(diagnostics_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    path = directory / f"{prefix}-{stamp}.json"
+    path.write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    return path

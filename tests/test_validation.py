@@ -1,6 +1,6 @@
 import pytest
 
-from bikeshare.validation import validate_frame
+from src.data_validation import validate_frame
 from tests.conftest import make_hours
 
 

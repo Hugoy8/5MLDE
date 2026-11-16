@@ -24,7 +24,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 
-from bikeshare.config import database_url
+from src.config import database_url
 
 LOGGER = logging.getLogger(__name__)
 metadata = MetaData()
@@ -101,6 +101,7 @@ model_events = Table(
     Column("to_version", String(16), nullable=False),
     Column("actor", String(64), nullable=False),
     Column("reason", Text),
+    Column("details", JSON),
 )
 
 alerts = Table(

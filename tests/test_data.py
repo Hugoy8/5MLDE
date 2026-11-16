@@ -1,12 +1,13 @@
 import json
+from pathlib import Path
 
 import httpx
 import pandas as pd
 import pytest
 
-from bikeshare import data
-from bikeshare.config import load_config
-from bikeshare.validation import validate_frame
+from src import acquisition as data
+from src.config import load_config
+from src.data_validation import validate_frame
 from tests.conftest import make_hours
 
 
@@ -42,7 +43,7 @@ def test_injected_batch_is_rejected_and_does_not_consume_the_month(config):
 
 
 def test_download_refuses_an_archive_with_unexpected_fingerprint(config, monkeypatch):
-    manifest = data.paths(config)["raw"].parents[1] / "manifest.json"
+    manifest = Path(config["data"]["manifest"])
     manifest.write_text(json.dumps({"zip_sha256": "0" * 64}))
     request = httpx.Request("GET", config["data"]["url"])
     monkeypatch.setattr(

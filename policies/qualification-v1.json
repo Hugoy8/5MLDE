@@ -1,0 +1,49 @@
+{
+  "policy_id": "bike-qualification",
+  "version": "1.0.0",
+  "author": "Projet final 5MLDE",
+  "objective": "Publier un modèle de demande horaire seulement si son gain sur la baseline « profil horaire » est vérifiable sur le corpus de qualification gelé, sans dégrader une situation météo fréquente.",
+  "admitted_corpus": {
+    "regression": "7759f9328893d6642f075c82eb28c1012ede11443d02c17c05a61fde81a79f20"
+  },
+  "tasks": {
+    "regression": {
+      "task": "régression de cnt (locations par heure)",
+      "primary_metric": "mae",
+      "direction": {
+        "mae": "minimize",
+        "rmse": "minimize",
+        "r2": "maximize"
+      },
+      "required_metrics": [
+        "rmse",
+        "r2"
+      ],
+      "thresholds": {
+        "mae": 65.0,
+        "r2": 0.70
+      },
+      "baseline": {
+        "min_gain_pct": 20.0
+      },
+      "segments": {
+        "metric": "mae_par_meteo",
+        "value_key": "mae",
+        "max_relative_degradation": 0.0,
+        "min_support": 90
+      },
+      "reload_tolerance": 1e-06,
+      "justification": "Demande moyenne ≈ 190 locations/h sur le corpus ; la baseline « profil horaire » y atteint une MAE de 65 à 140 selon l'historique. Exiger MAE ≤ 65 (≈ 1/3 de la demande), R² ≥ 0,70 et un gain ≥ 20 % écarte un modèle qui ne battrait pas nettement le profil naïf. Aucune météo représentée par au moins 90 heures ne doit être moins bien prédite que par la baseline."
+    }
+  },
+  "vocabulary": {
+    "pending": "preuve manquante ou protocole incompatible",
+    "production-ready": "politique pédagogique satisfaite (pas une validation métier)",
+    "rejected": "candidat conservé pour analyse, non publiable",
+    "demo-only": "entraîné sur des données synthétiques"
+  },
+  "champion_replacement": {
+    "require_qualified": true,
+    "min_improvement_pct": 1.0
+  }
+}

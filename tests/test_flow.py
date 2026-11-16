@@ -1,14 +1,18 @@
 """Intégration du pipeline Prefect avec un registre MLflow et une base de traces locaux (SQLite)."""
 
+import json
+
 import pytest
+import yaml
 from prefect.testing.utilities import prefect_test_harness
 from sqlalchemy import select
 
-from bikeshare import data, db, registry
-from bikeshare.config import load_config
-from bikeshare.flows import pipeline
-from bikeshare.validation import DataValidationError
-from tests.conftest import make_hours
+from src import acquisition, db, registry, tracking
+from src.config import load_config
+from src.data_validation import ValidationError
+from src.flows import pipeline
+from src.preprocessing import PreprocessingError
+from tests.conftest import make_hours, write_corpus
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -22,13 +26,12 @@ def stack(config_file, tmp_path, monkeypatch):
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'traces.db'}")
     config = load_config(config_file)
-    files = data.paths(config)
-    files["raw"].parent.mkdir(parents=True)
-    make_hours(["2011-01", "2011-02", "2011-03", "2011-04", "2012-11"]).to_csv(files["raw"], index=False)
-    files["corpus"].parent.mkdir(parents=True)
-    make_hours(["2012-11"], seed=3).to_csv(files["corpus"], index=False)
+    raw = acquisition.paths(config)["raw"]
+    raw.parent.mkdir(parents=True)
+    make_hours(["2011-01", "2011-02", "2011-03", "2011-04", "2012-11"]).to_csv(raw, index=False)
+    write_corpus(config, make_hours(["2012-11"], seed=3))
     db.get_engine.cache_clear()
-    yield config, config_file
+    yield config, str(config_file)
     db.get_engine.cache_clear()
 
 
@@ -37,32 +40,42 @@ def table(name):
         return [row._asdict() for row in connection.execute(select(getattr(db, name)))]
 
 
-def test_pipeline_trains_publishes_promotes_then_rolls_back(stack):
-    config, config_file = stack
-    data.replay(config, 1)
-    assert pipeline(str(config_file))["status"] == "SKIPPED", "un seul mois : pas de test possible"
+def model_name(config):
+    return config["registry"]["model_name"]
 
-    data.replay(config, 1)
-    first = pipeline(str(config_file))
-    assert first["status"] == "SUCCEEDED" and first["decision"]["promote"]
-    assert first["reload_delta"] == 0.0
-    assert pipeline(str(config_file))["status"] == "UP_TO_DATE"
 
-    data.replay(config, 1)
-    second = pipeline(str(config_file))
-    client = registry.client()
-    name = config["registry"]["model_name"]
-    assert client.get_model_version(name, second["version"]).tags["qualification"] == "production-ready"
+def test_pipeline_publishes_qualifies_selects_then_rolls_back(stack):
+    config, config_path = stack
+    acquisition.replay(config, 1)
+    with pytest.raises(PreprocessingError, match="mois"):
+        pipeline(config_path)  # un seul mois : pas de test possible
 
-    if second["decision"]["promote"]:
-        event = registry.rollback(name, actor="test", reason="retour arrière")
-        assert (event["from_version"], event["to_version"]) == (second["version"], first["version"])
+    acquisition.replay(config, 1)
+    first = pipeline(config_path)
+    assert first["status"] == "SUCCEEDED" and first["selection"]["promoted"]
+    assert pipeline(config_path)["status"] == "UP_TO_DATE"
+
+    client = tracking.client()
+    name = model_name(config)
+    version = client.get_model_version(name, first["version"])
+    assert version.tags["qualification"] == "production-ready"
+    assert version.tags["qualification.policy"] == "bike-qualification@1.0.0"
+    run = client.get_run(version.run_id)
+    assert run.info.status == "FINISHED" and run.data.tags["reload"] == "ok"
+    assert run.data.params["preprocess.test_months"] == "1" and "validation.mae" in run.data.metrics
+    artifacts = {a.path for a in client.list_artifacts(version.run_id)}
+    assert {"evidence", "reports", "validation", "code", "donnees", "evaluation"} <= artifacts
+
+    acquisition.replay(config, 1)
+    second = pipeline(config_path)
+    assert second["decision"]["tag"] == "production-ready"
+    if second["selection"]["promoted"]:
+        entry = registry.rollback(config, name, actor="test", reason="retour arrière")
+        assert (entry["from_version"], entry["to_version"]) == (second["version"], first["version"])
     assert str(registry.get_alias(client, name).version) == first["version"]
 
-    runs = table("pipeline_runs")
-    assert [run["status"] for run in runs] == ["SKIPPED", "SUCCEEDED", "SUCCEEDED"]
-    assert runs[1]["model_version"] == first["version"] and runs[1]["promoted"]
-    assert sorted(p.name for p in data.paths(config)["processed"].iterdir()) == [
+    assert [run["status"] for run in table("pipeline_runs")] == ["FAILED", "SUCCEEDED", "SUCCEEDED"]
+    assert sorted(p.name for p in acquisition.paths(config)["processed"].iterdir()) == [
         "hour-2011-01.csv",
         "hour-2011-02.csv",
         "hour-2011-03.csv",
@@ -70,30 +83,72 @@ def test_pipeline_trains_publishes_promotes_then_rolls_back(stack):
 
 
 def test_invalid_batch_interrupts_training_and_raises_an_alert(stack):
-    config, config_file = stack
-    data.replay(config, 2)
-    corrupt = data.inject_bad_batch(config)
+    config, config_path = stack
+    acquisition.replay(config, 2)
+    corrupt = acquisition.inject_bad_batch(config)
 
-    with pytest.raises(DataValidationError, match="quarantaine"):
-        pipeline(str(config_file))
+    with pytest.raises(ValidationError, match="quarantaine"):
+        pipeline(config_path)
 
-    files = data.paths(config)
+    files = acquisition.paths(config)
     assert (files["rejected"] / corrupt.name).exists()
-    assert (files["rejected"] / f"{corrupt.stem}.report.json").exists()
+    assert list(files["rejected"].glob(f"{corrupt.stem}-*.json")), "rapport de rejet conservé"
+    assert list(files["diagnostics"].glob("validation-rejet-*.json"))
     assert len(list(files["landing"].glob("*.csv"))) == 2, "les lots conformes attendent le prochain passage"
     assert not files["curated"].exists(), "aucune donnée intégrée, aucun entraînement"
+    client = tracking.client()
+    [run] = client.search_runs(
+        [client.get_experiment_by_name(config["registry"]["experiment"]).experiment_id]
+    )
+    assert run.info.status == "FAILED" and run.data.tags["execution.failed_step"].startswith("ingestion")
+    assert client.search_registered_models() == []
     [alert] = table("alerts")
     assert alert["source"] == "pipeline" and "quarantaine" in alert["message"]
-    assert [run["status"] for run in table("pipeline_runs")] == ["FAILED"]
 
-    assert pipeline(str(config_file))["status"] == "SUCCEEDED"
+    assert pipeline(config_path)["status"] == "SUCCEEDED"
+
+
+def test_manual_tag_or_weaker_version_cannot_become_champion(stack, tmp_path):
+    config, config_path = stack
+    acquisition.replay(config, 2)
+    first = pipeline(config_path)
+    name = model_name(config)
+    with pytest.raises(registry.SelectionRefused, match="déjà champion"):
+        registry.select_version(config, name, first["version"], actor="test", reason="doublon")
+
+    # Même politique (identifiant et version), seuil impossible : la version suivante est refusée.
+    strict = json.loads(config["registry"]["policy"].read_text())
+    strict["tasks"]["regression"]["thresholds"] = {"mae": 0.001}
+    strict_path = tmp_path / "strict.json"
+    strict_path.write_text(json.dumps(strict))
+    strict_config = yaml.safe_load(open(config_path))
+    strict_config["registry"]["policy"] = str(strict_path)
+    strict_config_path = tmp_path / "strict.yaml"
+    strict_config_path.write_text(yaml.safe_dump(strict_config))
+
+    acquisition.replay(config, 1)
+    second = pipeline(str(strict_config_path))
+    assert second["decision"]["tag"] == "rejected" and not second["selection"]["promoted"]
+
+    client = tracking.client()
+    client.set_model_version_tag(name, second["version"], "qualification", "production-ready")
+    with pytest.raises(registry.SelectionRefused, match="seuil.mae"):
+        registry.select_version(
+            load_config(strict_config_path),
+            name,
+            second["version"],
+            actor="test",
+            reason="tag saisi à la main",
+        )
+    assert str(registry.get_alias(client, name).version) == first["version"]
 
 
 def test_unavailable_tracking_server_fails_the_run_with_an_alert(stack, monkeypatch):
-    config, config_file = stack
-    data.replay(config, 2)
+    config, config_path = stack
+    acquisition.replay(config, 2)
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:9")
 
-    with pytest.raises(registry.TrackingUnavailableError):
-        pipeline(str(config_file))
+    with pytest.raises(tracking.TrackingError):
+        pipeline(config_path)
     assert "MLflow injoignable" in table("alerts")[0]["message"]
+    assert len(list(acquisition.paths(config)["landing"].glob("*.csv"))) == 2, "aucun lot consommé"

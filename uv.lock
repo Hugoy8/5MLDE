@@ -323,7 +323,7 @@ wheels = [
 [[package]]
 name = "bikeshare"
 version = "1.0.0"
-source = { editable = "." }
+source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "great-expectations" },

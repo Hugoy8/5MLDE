@@ -8,9 +8,9 @@ from typing import Any
 
 import httpx
 
-from bikeshare import db
+from src import db
 
-LOGGER = logging.getLogger("bikeshare.alerts")
+LOGGER = logging.getLogger("src.alerts")
 
 
 def send_alert(

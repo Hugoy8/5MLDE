@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -9,7 +10,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from bikeshare.config import PROJECT_ROOT
+from src.config import PROJECT_ROOT
 
 COLUMNS = [
     "instant",
@@ -71,15 +72,32 @@ def make_hours(months: list[str], seed: int = 0) -> pd.DataFrame:
 
 @pytest.fixture
 def config_file(tmp_path: Path) -> Path:
-    """Configuration du projet redirigée vers un dossier de données temporaire, politique permissive."""
+    """Configuration du projet redirigée vers un dossier temporaire, politique permissive."""
     config = yaml.safe_load((PROJECT_ROOT / "configs" / "pipeline.yaml").read_text(encoding="utf-8"))
     config["data"]["dir"] = str(tmp_path / "data")
-    config["data"]["manifest"] = str(tmp_path / "data" / "manifest.json")
+    config["data"]["manifest"] = str(tmp_path / "manifest.json")
     config["training"]["params"]["max_iter"] = 50
-    policy = yaml.safe_load((PROJECT_ROOT / "policies" / "promotion-v1.yaml").read_text(encoding="utf-8"))
-    policy.update(max_mae=1000, min_r2=-10, min_gain_vs_baseline_pct=-100)
-    (tmp_path / "policy.yaml").write_text(yaml.safe_dump(policy), encoding="utf-8")
-    config["registry"]["policy"] = str(tmp_path / "policy.yaml")
+    policy = json.loads((PROJECT_ROOT / "policies" / "qualification-v1.json").read_text(encoding="utf-8"))
+    policy["admitted_corpus"] = {}  # corpus synthétique : toute empreinte cohérente est admise
+    rules = policy["tasks"]["regression"]
+    rules["thresholds"] = {"mae": 1000.0}
+    rules["baseline"]["min_gain_pct"] = -100.0
+    rules["segments"]["max_relative_degradation"] = 10.0
+    (tmp_path / "policy.json").write_text(json.dumps(policy), encoding="utf-8")
+    config["registry"]["policy"] = str(tmp_path / "policy.json")
     path = tmp_path / "pipeline.yaml"
     path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    return path
+
+
+def write_corpus(config: dict, frame: pd.DataFrame) -> Path:
+    """Corpus de qualification synthétique et manifeste portant son empreinte."""
+    from src import acquisition
+
+    path = acquisition.paths(config)["corpus"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(path, index=False)
+    Path(config["data"]["manifest"]).write_text(
+        json.dumps({"qualification_corpus_sha256": acquisition.sha256_file(path)}), encoding="utf-8"
+    )
     return path

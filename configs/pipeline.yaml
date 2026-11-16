@@ -27,7 +27,7 @@ training:
 registry:
   experiment: bike-demand
   model_name: bike-demand
-  policy: ../policies/promotion-v1.yaml
+  policy: ../policies/qualification-v1.json
 
 schedules:
   # Arrivée simulée d'un nouveau mois, puis traitement des lots en attente.

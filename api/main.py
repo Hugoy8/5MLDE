@@ -22,8 +22,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
-from bikeshare import db, registry
-from bikeshare.api.schemas import (
+from api.schemas import (
     BatchRequest,
     BatchResponse,
     FeedbackRequest,
@@ -31,10 +30,11 @@ from bikeshare.api.schemas import (
     Prediction,
     PredictionResponse,
 )
-from bikeshare.config import configure_logging, load_config
-from bikeshare.training import FEATURES
+from src import db, registry, tracking
+from src.config import configure_logging, load_config
+from src.preprocessing import FEATURES
 
-LOGGER = logging.getLogger("bikeshare.api")
+LOGGER = logging.getLogger("api")
 UNTRACED = {"/health", "/ready", "/docs", "/openapi.json", "/favicon.ico"}
 
 
@@ -63,8 +63,8 @@ class ChampionModel:
 
     def refresh(self) -> None:
         try:
-            registry.ensure_available()
-            version = registry.client().get_model_version_by_alias(self.name, self.alias)
+            tracking.ensure_available()
+            version = tracking.client().get_model_version_by_alias(self.name, self.alias)
             if self.current is None or self.current.version != str(version.version):
                 import mlflow.sklearn
 

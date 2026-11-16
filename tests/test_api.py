@@ -4,9 +4,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.pool import StaticPool
 
-from bikeshare import db
-from bikeshare.api.main import ChampionModel, LoadedModel, create_app
-from bikeshare.api.schemas import EXAMPLE
+from api.main import ChampionModel, LoadedModel, create_app
+from api.schemas import EXAMPLE
+from src import db
 
 
 class ConstantModel:
@@ -111,11 +111,11 @@ def test_unexpected_error_is_returned_as_500_and_traced(client, champion, engine
 
 
 def test_failed_refresh_keeps_serving_the_loaded_version(champion, monkeypatch):
-    from bikeshare import registry
+    from src import tracking
 
     def unavailable():
-        raise registry.TrackingUnavailableError("MLflow injoignable")
+        raise tracking.TrackingError("MLflow injoignable")
 
-    monkeypatch.setattr(registry, "ensure_available", unavailable)
+    monkeypatch.setattr(tracking, "ensure_available", unavailable)
     champion.refresh()
     assert champion.current.version == "7" and "injoignable" in champion.last_error
