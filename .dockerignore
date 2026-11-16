@@ -8,7 +8,7 @@
 correction-tp1-tp3
 data/*
 !data/manifest.json
-notebooks
+*.ipynb
 docs
 loadtest
 tests
