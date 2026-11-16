@@ -1,0 +1,31 @@
+"""Configuration : fichier YAML versionné + adresses des services par variables d'environnement."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG = PROJECT_ROOT / "configs" / "pipeline.yaml"
+
+
+def load_config(path: str | Path | None = None) -> dict[str, Any]:
+    """Lire la configuration et résoudre ses chemins depuis le dossier du fichier."""
+    config_file = Path(path or os.environ.get("BIKESHARE_CONFIG", DEFAULT_CONFIG)).resolve()
+    config = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    base = config_file.parent
+    data = config["data"]
+    data["dir"] = (base / data["dir"]).resolve()
+    data["manifest"] = (base / data["manifest"]).resolve()
+    config["registry"]["policy"] = (base / config["registry"]["policy"]).resolve()
+    return config
+
+
+def tracking_uri() -> str:
+    return os.environ.get("MLFLOW_TRACKING_URI", "http://localhost:5050")
+
+
+def database_url() -> str:
+    return os.environ.get("DATABASE_URL", "postgresql+psycopg://bikeshare:bikeshare@localhost:5432/bikeshare")
