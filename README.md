@@ -2,6 +2,8 @@
 
 **Auteurs** : Hugo PONTHIEUX et Adrien CZESNALOWICZ (binôme, SUPINFO).
 
+**Dépôt** : <https://github.com/Hugoy8/5MLDE>
+
 Projet final 5MLDE. Prévoir le **nombre de locations horaires de vélos** (`cnt`) du système
 Capital Bikeshare (Washington D.C.) à partir du calendrier et de la météo, et démontrer une
 chaîne MLOps complète : ingestion contrôlée, orchestration, traçabilité, mise en service par
@@ -29,6 +31,7 @@ Prérequis : Docker (Desktop, Colima ou Engine) avec Compose v2, Internet au pre
 (images et archive UCI), environ 4 Go de disque.
 
 ```sh
+git clone https://github.com/Hugoy8/5MLDE.git && cd 5MLDE
 docker compose up -d --build
 ```
 
