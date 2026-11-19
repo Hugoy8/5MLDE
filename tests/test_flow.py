@@ -4,13 +4,15 @@ import json
 
 import pytest
 import yaml
+from prefect import get_client
+from prefect.states import Running
 from prefect.testing.utilities import prefect_test_harness
 from sqlalchemy import select
 
 from src import acquisition, db, registry, tracking
 from src.config import load_config
 from src.data_validation import ValidationError
-from src.flows import pipeline
+from src.flows import pipeline, recover_orphan_runs
 from src.preprocessing import PreprocessingError
 from tests.conftest import make_hours, write_corpus
 
@@ -152,6 +154,23 @@ def test_unavailable_tracking_server_fails_the_run_with_an_alert(stack, monkeypa
         pipeline(config_path)
     assert "MLflow injoignable" in table("alerts")[0]["message"]
     assert len(list(acquisition.paths(config)["landing"].glob("*.csv"))) == 2, "aucun lot consommé"
+
+
+def test_worker_restart_closes_runs_left_active_by_a_crash(stack):
+    config, _ = stack
+    deployment_id = pipeline.to_deployment(name="bike-pipeline").apply()
+    with get_client(sync_client=True) as client:
+        orphan = client.create_flow_run_from_deployment(deployment_id)
+        client.set_flow_run_state(orphan.id, Running(), force=True)  # worker tué en plein run
+    mlflow_run = tracking.start_tracking(config)
+
+    assert recover_orphan_runs(config) == [orphan.name]
+    with get_client(sync_client=True) as client:
+        assert client.read_flow_run(orphan.id).state.is_crashed(), "place de concurrence libérée"
+    assert tracking.client().get_run(mlflow_run.run_id).info.status == "KILLED"
+    assert "orphelin" in table("alerts")[0]["message"]
+    assert table("pipeline_runs")[0]["status"] == "FAILED"
+    assert recover_orphan_runs(config) == [], "rien à reprendre au démarrage suivant"
 
 
 def test_main_chains_the_four_stages_and_predict_reloads_the_champion(stack, tmp_path):
