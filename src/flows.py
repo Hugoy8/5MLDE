@@ -6,15 +6,25 @@ les reprises sur panne du suivi, le suivi des exécutions et les alertes d'éche
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from prefect import flow, get_run_logger, serve, task
+from prefect import flow, get_client, get_run_logger, serve, task
 from prefect.artifacts import create_markdown_artifact
 from prefect.cache_policies import NO_CACHE
+from prefect.client.schemas.filters import (
+    DeploymentFilter,
+    DeploymentFilterName,
+    FlowRunFilter,
+    FlowRunFilterState,
+    FlowRunFilterStateType,
+)
+from prefect.client.schemas.objects import StateType
 from prefect.runtime import flow_run
+from prefect.states import Crashed
 
-from src import acquisition, db, registry
+from src import acquisition, db, registry, tracking
 from src.alerts import send_alert
 from src.config import load_config
 from src.evaluation import evaluate_models
@@ -22,6 +32,8 @@ from src.ingestion import load_data
 from src.preprocessing import preprocess_data
 from src.tracking import TrackingError
 from src.training import train_models
+
+LOGGER = logging.getLogger(__name__)
 
 
 def _tracking_unavailable(task_obj, task_run, state) -> bool:
@@ -150,9 +162,45 @@ def replay(count: int = 1, config_path: str | None = None) -> list[str]:
     return written
 
 
+def recover_orphan_runs(config: dict[str, Any]) -> list[str]:
+    """Au démarrage du worker, clore les exécutions qu'un arrêt brutal a laissées actives.
+
+    Ce worker est le seul à servir bike-pipeline : un run encore RUNNING à son démarrage
+    vient d'un plantage (OOM, conteneur tué, redémarrage de Docker). Sans reprise, il
+    garderait l'unique place de concurrence et bloquerait tous les passages suivants.
+    """
+    message = "worker arrêté pendant l'exécution : run orphelin clos au redémarrage"
+    with get_client(sync_client=True) as client:
+        orphans = client.read_flow_runs(
+            flow_run_filter=FlowRunFilter(
+                state=FlowRunFilterState(
+                    type=FlowRunFilterStateType(
+                        any_=[StateType.PENDING, StateType.RUNNING, StateType.CANCELLING]
+                    )
+                )
+            ),
+            deployment_filter=DeploymentFilter(name=DeploymentFilterName(any_=["bike-pipeline"])),
+        )
+        for run in orphans:
+            state = Crashed(message=message)
+            client.set_flow_run_state(run.id, state)
+            _on_failure(pipeline, run, state)  # alerte et trace, comme un échec ordinaire
+    if orphans:
+        # Le run MLflow ouvert par l'ingestion du run tué ne sera jamais clos autrement.
+        try:
+            mlflow_client = tracking.client()
+            experiment = mlflow_client.get_experiment_by_name(config["registry"]["experiment"])
+            for run in mlflow_client.search_runs([experiment.experiment_id], "attributes.status = 'RUNNING'"):
+                mlflow_client.set_terminated(run.info.run_id, status="KILLED")
+        except Exception as error:  # noqa: BLE001 - la reprise Prefect prime sur le ménage MLflow
+            LOGGER.warning("Runs MLflow orphelins non clos : %s", error)
+    return [run.name for run in orphans]
+
+
 def serve_deployments(config_path: str | None = None, schedules: bool = True) -> None:
     """Préparer les données puis servir les deux déploiements (processus long)."""
     config = load_config(config_path)
+    recover_orphan_runs(config)
     acquisition.download(config)
     if not acquisition.replayed_months(config):
         acquisition.replay(config, int(config["data"]["bootstrap_months"]))

@@ -88,6 +88,9 @@ services:
     environment:
       <<: *app-env
       BIKESHARE_SCHEDULES: ${BIKESHARE_SCHEDULES:-on}
+      # Même piège OpenMP que pour l'API : sans limite, l'ajustement du modèle passe
+      # de ≈ 1 s à ≈ 2 min (threads en concurrence sur les cœurs de la VM Docker).
+      OMP_NUM_THREADS: "1"
     volumes:
       - bikeshare_data:/data
     depends_on:

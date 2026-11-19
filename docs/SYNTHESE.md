@@ -1,5 +1,7 @@
 # Synthèse des choix et résultats OPS
 
+**Auteurs** : Hugo PONTHIEUX et Adrien CZESNALOWICZ (binôme, SUPINFO).
+
 Projet : prévision des locations horaires de vélos (UCI Bike Sharing). Ce document résume les
 décisions techniques, les preuves d'intégration, les tests de charge avec le dimensionnement
 recommandé, et les limites connues. Mesures relevées le 16 novembre 2026 sur un Mac Apple
@@ -20,6 +22,7 @@ Silicon, Docker Desktop (VM de 8 vCPU et 6 Go), Python 3.12.
 | Orchestration | Prefect 3 : les 4 fonctions décorées en tâches, `serve`, 2 déploiements planifiés | planification, reprises ciblées, hooks d'échec, UI, sans pool de workers | cron (aucun suivi), Airflow (plus lourd) |
 | Reprises | uniquement sur `TrackingError` (MLflow indisponible) | une panne passagère se rattrape ; un lot invalide ne doit jamais être réessayé | reprise sur toute erreur |
 | Concurrence | `concurrency_limit=1` sur `bike-pipeline` | deux exécutions ne traitent jamais les mêmes lots | verrou fichier maison |
+| Reprise après plantage | au démarrage, le worker passe en `Crashed` les runs restés actifs, alerte et clôt leur run MLflow (`KILLED`) | un worker tué en plein run ne garde pas la place de concurrence : les passages suivants repartent | intervention manuelle dans l'interface |
 | Idempotence | aucun lot reçu et run `FINISHED` pour l'empreinte du snapshot → rien à faire | un passage planifié toutes les 2 min ne recrée pas de run ni de version | réentraîner à chaque passage |
 | Traçabilité | MLflow 3 : run explicite, datasets, code, `uv.lock`, configuration, partitions, preuves | répond au contrat du TP3 (données, code, paramètres, évaluation, livraison) | métrique finale et fichier du modèle seuls |
 | Sérialisation | skops avec un seul type déclaré de confiance | pas d'exécution de pickle arbitraire au chargement | cloudpickle |
@@ -41,7 +44,7 @@ et **premier champion servi par l'API 2 min 21 s après le lancement**.
 
 ### Tests automatisés
 
-`uv run --locked python -m pytest -q` : **45 tests réussis en ≈ 40 s**, sans Docker ni réseau
+`uv run --locked python -m pytest -q` : **46 tests réussis en ≈ 40 s**, sans Docker ni réseau
 (données synthétiques, MLflow et traces sur SQLite, serveur Prefect temporaire).
 
 | Fichier | Ce qui est démontré |
@@ -51,7 +54,7 @@ et **premier champion servi par l'API 2 min 21 s après le lancement**.
 | `test_pipeline.py` | features sans fuite, valeur non numérique refusée, split temporel sans recouvrement, baseline |
 | `test_qualification.py` | cas accepté ; refus pour seuil, gain, segment météo dégradé, rechargement ; `pending` pour métrique infinie ou corpus incompatible ; `demo-only` |
 | `test_api.py` | 200 tracé avec version, 422 tracé, lot, feedback 201/404/409, 503 sans modèle, 500 tracé, ancienne version servie si MLflow tombe |
-| `test_flow.py` | flow Prefect complet : publication, qualification, sélection, `UP_TO_DATE`, retour arrière ; lot invalide (quarantaine, run `FAILED`, alerte, aucun modèle) ; tag manuel refusé ; MLflow indisponible ; `main.py` et `predict.py` |
+| `test_flow.py` | flow Prefect complet : publication, qualification, sélection, `UP_TO_DATE`, retour arrière ; lot invalide (quarantaine, run `FAILED`, alerte, aucun modèle) ; tag manuel refusé ; MLflow indisponible ; run orphelin d'un worker tué clos au redémarrage ; `main.py` et `predict.py` |
 
 ### Recette de bout en bout
 
@@ -140,7 +143,8 @@ mémoire du conteneur sont relevés par `docker stats` (CPU en % d'un cœur). Do
 - **Le réglage OpenMP est décisif.** Par défaut, chaque worker lance autant de threads OpenMP que
   de cœurs visibles (8) pour prédire une seule ligne : avec la même configuration 2 workers /
   2 vCPU, le débit maximal tombe de 207 à 61 req/s et le p95 passe de 24 ms à 2,6 s à
-  150 utilisateurs. `OMP_NUM_THREADS=1` est imposé dans `docker-compose.yml`.
+  150 utilisateurs. `OMP_NUM_THREADS=1` est imposé dans `docker-compose.yml`, pour l'API comme
+  pour le worker du pipeline (sans limite, l'ajustement du modèle y passe de ≈ 1 s à ≈ 2 min).
 - **Mémoire** : 275 Mio pour un worker, puis ≈ 200 Mio par worker supplémentaire (modèle, MLflow, pandas).
 
 **Recommandation chiffrée** (objectif : p95 < 100 ms, aucune erreur serveur, 30 % de marge sous

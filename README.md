@@ -1,5 +1,9 @@
 # Bike sharing — industrialiser un modèle de prévision de la demande
 
+**Auteurs** : Hugo PONTHIEUX et Adrien CZESNALOWICZ (binôme, SUPINFO).
+
+**Dépôt** : <https://github.com/Hugoy8/5MLDE>
+
 Projet final 5MLDE. Prévoir le **nombre de locations horaires de vélos** (`cnt`) du système
 Capital Bikeshare (Washington D.C.) à partir du calendrier et de la météo, et démontrer une
 chaîne MLOps complète : ingestion contrôlée, orchestration, traçabilité, mise en service par
@@ -18,6 +22,8 @@ l'objet du projet est la chaîne opérationnelle, ses décisions et sa reproduct
 - Synthèse des choix, preuves d'intégration, tests de charge, dimensionnement et limites : [docs/SYNTHESE.md](docs/SYNTHESE.md)
 - Provenance, licence et rejeu des données : [data/PROVENANCE.md](data/PROVENANCE.md)
 - Exploration et justification des choix de modélisation : [exploration.ipynb](exploration.ipynb)
+- Guide pour comprendre le projet de bout en bout et préparer la soutenance : [docs/guide/](docs/guide/README.md)
+- Scénario de démonstration en direct, depuis une pile vide : [docs/DEMONSTRATION.md](docs/DEMONSTRATION.md)
 
 ## Démarrage en une commande
 
@@ -25,6 +31,7 @@ Prérequis : Docker (Desktop, Colima ou Engine) avec Compose v2, Internet au pre
 (images et archive UCI), environ 4 Go de disque.
 
 ```sh
+git clone https://github.com/Hugoy8/5MLDE.git && cd 5MLDE
 docker compose up -d --build
 ```
 
@@ -33,8 +40,14 @@ Aucune donnée ni aucun secret à fournir. Au démarrage :
 1. le worker télécharge l'archive UCI et vérifie ses empreintes SHA-256 ;
 2. il livre l'historique initial (14 mois, janvier 2011 → février 2012) dans `landing/` ;
 3. le flow `bike-pipeline` (toutes les 2 min) valide, intègre, entraîne, qualifie et sélectionne :
-   **le premier modèle est servi environ 2 minutes après le lancement** ;
+   **le premier modèle est servi environ 2 minutes après le démarrage des conteneurs** (compter
+   4 minutes de plus au tout premier lancement, le temps de construire l'image) ;
 4. le flow `bike-replay` (toutes les 10 min) livre le mois suivant, jusqu'à octobre 2012.
+
+Git n'est pas installé dans l'image : pour que MLflow trace la révision exacte du code (tag
+`code.git_revision`, `dev` par défaut), la passer au build :
+`GIT_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`. Les sources sont archivées dans
+chaque run dans tous les cas.
 
 | Service | URL | Rôle |
 |---|---|---|
@@ -118,7 +131,9 @@ empreinte, rechargement identique. Vocabulaire : `pending`, `production-ready`, 
 Si aucun lot n'est arrivé et que le snapshot a déjà un run `FINISHED`, rien n'est refait. Prefect
 réessaie l'ingestion sur panne de MLflow (jamais sur un lot invalide) ; les hooks d'échec écrivent
 une alerte (table `alerts`, journal et webhook optionnel `ALERT_WEBHOOK_URL`, Slack ou Discord) et
-tracent l'exécution dans `pipeline_runs`.
+tracent l'exécution dans `pipeline_runs`. Un worker tué en plein run (plantage, OOM) laisse son run
+actif : au redémarrage, il le passe en `Crashed`, alerte et clôt le run MLflow, ce qui libère la
+place de concurrence du déploiement.
 
 ## API de prédiction
 
@@ -146,7 +161,9 @@ portent `X-Model-Version` et `X-Request-ID`.
 
 ## Démonstration : nominal et incidents contrôlés
 
-Les commandes s'exécutent dans le conteneur du worker.
+Le déroulé complet à présenter, avec ce qu'il faut montrer à chaque étape, est dans
+[docs/DEMONSTRATION.md](docs/DEMONSTRATION.md). L'essentiel : les commandes s'exécutent dans le
+conteneur du worker.
 
 ```sh
 docker compose exec pipeline python atelier.py replay --count 2   # livrer deux mois
@@ -192,7 +209,7 @@ Résultats et dimensionnement recommandé : [docs/SYNTHESE.md](docs/SYNTHESE.md#
 ```sh
 uv python install 3.12
 uv sync --locked
-uv run --locked python -m pytest -q          # 45 tests, sans Docker ni réseau
+uv run --locked python -m pytest -q          # 46 tests, sans Docker ni réseau
 uv run --locked ruff check . && uv run --locked ruff format --check .
 uv run --locked python atelier.py download   # données locales
 uv run --locked python atelier.py verifier   # empreintes et versions
@@ -215,7 +232,7 @@ Trois workflows indépendants, lancés en parallèle à chaque push sur `main` e
 | Workflow | Fichier | Contenu |
 |---|---|---|
 | Lint | `.github/workflows/lint.yml` | `uv sync --locked`, `ruff check`, `ruff format --check` |
-| Unit tests | `.github/workflows/unit-tests.yml` | `pytest` : 45 tests sans Docker ni réseau (données, contrôles, modèle, politique, API, flow Prefect) |
+| Unit tests | `.github/workflows/unit-tests.yml` | `pytest` : 46 tests sans Docker ni réseau (données, contrôles, modèle, politique, API, flow Prefect) |
 | E2E tests | `.github/workflows/e2e-tests.yml` | construction de l'image, `docker compose up --wait`, puis `scripts/e2e.sh` (nominal, lot invalide, MLflow indisponible, retour arrière, charge courte, traces et dashboard) ; journaux des services publiés en artefact |
 
 Les actions tierces sont épinglées sur un SHA de commit et les workflows n'ont qu'un accès en

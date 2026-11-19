@@ -24,3 +24,6 @@ mlartifacts/
 *.sqlite
 loadtest/out/
 predictions.csv
+
+# Vidéo de présentation : trop lourde pour Git (> 100 Mo refusés par GitHub), partagée à part
+*.mp4
