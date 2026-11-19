@@ -7,6 +7,7 @@ fichier et étape par étape. Il complète les documents existants sans les rép
 |---|---|
 | [README.md](../../README.md) | installer, lancer, commandes de démonstration |
 | [docs/SYNTHESE.md](../SYNTHESE.md) | livrable : choix, preuves d'intégration, résultats de charge, limites |
+| [docs/DEMONSTRATION.md](../DEMONSTRATION.md) | scénario de démonstration en direct, depuis une pile vide |
 | [data/PROVENANCE.md](../../data/PROVENANCE.md) | source, licence, citation, rejeu |
 | [data/DICTIONNAIRE.md](../../data/DICTIONNAIRE.md) | signification et usage de chaque colonne |
 | [exploration.ipynb](../../exploration.ipynb) | analyse qui justifie le split, la baseline, le modèle et les seuils |
@@ -79,5 +80,5 @@ policies/               politique de qualification versionnée
 docker/                 init PostgreSQL, provisioning et dashboard Grafana
 loadtest/               scénario Locust et campagne de mesure
 scripts/e2e.sh          recette de bout en bout
-tests/                  45 tests unitaires et d'intégration (sans Docker)
+tests/                  46 tests unitaires et d'intégration (sans Docker)
 ```

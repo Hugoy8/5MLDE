@@ -55,7 +55,7 @@ grâce à un healthcheck par service (`pg_isready`, `/health` de MLflow, `/api/h
 | MLflow | backend SQLite + `--serve-artifacts` (artefacts servis par le serveur) | les clients n'ont pas besoin d'accéder au disque de MLflow |
 | Prefect | base `prefect` dans le même PostgreSQL | un service de moins |
 | `MLFLOW_HTTP_REQUEST_MAX_RETRIES=2`, `TIMEOUT=30` | échouer vite si MLflow tombe | sinon le client MLflow réessaie pendant ≈ 2 min |
-| `OMP_NUM_THREADS=1` (API) | un thread OpenMP par worker | voir [08](08-charge-et-dimensionnement.md) |
+| `OMP_NUM_THREADS=1` (API et pipeline) | un thread OpenMP par processus | voir [08](08-charge-et-dimensionnement.md) |
 | `cpus` / `mem_limit` (API) | 2 vCPU, 1 Gio par défaut | recommandation chiffrée |
 | `restart: unless-stopped` | redémarrage automatique | robustesse en démo |
 | 4 volumes nommés | `postgres_data`, `mlflow_data`, `bikeshare_data`, `grafana_data` | l'état survit à `docker compose down` |
@@ -110,7 +110,7 @@ fournie par l'enseignant). Le dépôt compte 57 fichiers.
 ```sh
 uv python install 3.12
 uv sync --locked
-uv run --locked python -m pytest -q             # 45 tests, sans Docker ni réseau
+uv run --locked python -m pytest -q             # 46 tests, sans Docker ni réseau
 uv run --locked python atelier.py download      # données dans data/
 uv run --locked python atelier.py verifier
 ```

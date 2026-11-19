@@ -10,7 +10,7 @@ Trois niveaux, du plus rapide au plus complet :
 | Recette de bout en bout (`scripts/e2e.sh`) | ≈ 2 min 45 | pile Docker neuve | la chaîne réelle : nominal, 2 incidents, retour arrière, charge, supervision |
 | CI GitHub Actions | à chaque push / PR | — | lint + tests + recette, automatiquement |
 
-## Les tests `pytest` (45)
+## Les tests `pytest` (46)
 
 ### Comment ils tournent sans infrastructure
 
@@ -31,7 +31,7 @@ Trois niveaux, du plus rapide au plus complet :
 | `test_pipeline.py` | 5 | features sans la cible ni ses composantes ; colonne manquante refusée ; valeur non numérique refusée ; split temporel sans futur dans le train ; baseline (profil horaire, repli sur la moyenne) |
 | `test_qualification.py` | 10 | cas conforme `production-ready` ; refus pour seuil, gain insuffisant, segment fréquent dégradé ; segment rare ignoré ; `pending` pour métrique absente ou infinie et pour corpus incompatible ; rechargement faux ou absent → `rejected` ; données synthétiques → `demo-only` |
 | `test_api.py` | 11 | 200 avec version et trace ; 5 entrées invalides refusées en 422 et tracées (hors plage, texte au lieu d'entier, `workingday` incohérent, champ inconnu, champ manquant) ; lot ; feedback 201 / 404 / 409 ; 503 sans champion ; 500 tracé ; ancienne version servie si le rafraîchissement échoue |
-| `test_flow.py` | 5 | flow Prefect complet : publication, qualification, sélection, `UP_TO_DATE`, retour arrière ; lot invalide → quarantaine, run `FAILED`, alerte, aucun modèle ; tag manuel ou version moins bonne refusés comme champion ; MLflow indisponible → échec et alerte ; `main.py` et `predict.py` |
+| `test_flow.py` | 6 | flow Prefect complet : publication, qualification, sélection, `UP_TO_DATE`, retour arrière ; lot invalide → quarantaine, run `FAILED`, alerte, aucun modèle ; tag manuel ou version moins bonne refusés comme champion ; MLflow indisponible → échec et alerte ; worker tué en plein run → run orphelin clos au redémarrage ; `main.py` et `predict.py` |
 
 ```sh
 uv run --locked python -m pytest -q                      # tout
@@ -74,7 +74,7 @@ request (et à la main) :
 | Workflow | Fichier | Contenu |
 |---|---|---|
 | Lint | `lint.yml` | `uv sync --locked`, `ruff check`, `ruff format --check` |
-| Unit tests | `unit-tests.yml` | `pytest` (45 tests) |
+| Unit tests | `unit-tests.yml` | `pytest` (46 tests) |
 | E2E tests | `e2e-tests.yml` | build de l'image, `docker compose up --wait`, `scripts/e2e.sh`, journaux des services publiés en artefact, `down -v` |
 
 Bonnes pratiques appliquées :

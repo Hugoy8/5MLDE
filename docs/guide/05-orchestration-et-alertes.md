@@ -99,7 +99,8 @@ est injoignable, un avertissement est journalisé et le pipeline continue.
 | MLflow est arrêté au début d'un passage | `TrackingError`, 2 reprises (≈ 16 s), échec explicite, alerte ; le lot reste dans `landing/` | Prefect (Retry 1/2, 2/2), Grafana |
 | MLflow tombe en plein entraînement | run clos en `FAILED` si possible, alerte ; le snapshot déjà intégré sera réentraîné au passage suivant | Prefect, Grafana |
 | MLflow revient | le passage suivant traite le lot en attente, sans intervention | Prefect (Completed) |
-| PostgreSQL est indisponible | traces non écrites (avertissement journalisé), le pipeline et l'API continuent | journaux |
+| le worker est tué en plein run (plantage, OOM, `docker compose kill`) | le run reste `Running` jusqu'au redémarrage du worker, qui le passe en `Crashed` (`recover_orphan_runs`), écrit l'alerte et la trace `FAILED` et clôt le run MLflow en `KILLED` ; sans cela il garderait l'unique place de concurrence et bloquerait tous les passages | Prefect (Crashed), Grafana (Runs en échec, Alertes), MLflow |
+| PostgreSQL est indisponible | l'API continue de prédire mais ses traces sont perdues (avertissement journalisé) et `/feedback` répond 503 ; le serveur Prefect, dont la base est aussi dans PostgreSQL, ne peut plus orchestrer : aucun passage du pipeline jusqu'au retour de la base. Aucune alerte (cas non joué par la recette) | journaux |
 | la version n'est pas qualifiée | passage `SUCCEEDED`, décision `rejected` ou `pending`, alias inchangé | Prefect (artefact), Grafana (Exécutions) |
 | la version est qualifiée mais moins bonne | passage `SUCCEEDED`, sélection refusée, alias inchangé | artefact Prefect |
 

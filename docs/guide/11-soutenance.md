@@ -30,45 +30,17 @@ Les deux doivent pouvoir répondre sur tout : le jury interroge rarement celui q
 5. **Le dimensionnement est mesuré** : 2 workers / 2 vCPU / 1 Gio pour ≤ 150 req/s, avec les
    mesures qui le justifient (et le piège OpenMP).
 
-## Démo en direct (≈ 8 min)
+## Démo en direct (≈ 15 min)
 
 Les slides avec captures servent de **secours** si la démo échoue.
 
-### La veille
-
-```sh
-docker compose down -v
-BIKESHARE_SCHEDULES=off docker compose up -d --build --wait
-docker compose exec pipeline python atelier.py trigger        # v1 entraînée et servie
-curl -s localhost:8000/model                                  # vérifier : version 1
-```
-
-Ouvrir à l'avance, chacun dans un onglet : Prefect (`:4200`), MLflow (`:5050`), Grafana (`:3000`),
-Swagger (`:8000/docs`), et un terminal à la racine du dépôt.
-
-> Démo sans planification : on déclenche chaque passage à la main (`trigger`), donc rien ne
-> bouge sans nous. Avec la planification, le pipeline tournerait toutes les 2 min pendant l'oral.
-
-### Le déroulé
-
-| # | Action (terminal) | À montrer | Message |
-|---|---|---|---|
-| 1 | — | Prefect → Deployments : `bike-pipeline`, `bike-replay` | deux flows planifiables |
-| 2 | `curl -si localhost:8000/predict -H 'content-type: application/json' -d '<EXAMPLE>'` | réponse avec `model_version` ; en-tête `x-model-version` | on sait toujours quelle version prédit |
-| 3 | même requête avec `"hr": 25` | 422 détaillé | entrées validées, erreur expliquée et tracée |
-| 4 | `docker compose exec pipeline python atelier.py inject-bad-batch` puis `… atelier.py trigger` | trigger en échec ; Prefect : run Failed + message ; Grafana : alerte | **incident 1** : lot invalide → quarantaine, pas d'entraînement |
-| 5 | `… atelier.py replay --count 2` puis `… atelier.py trigger` | Prefect : graphe des 6 tâches, artefact de décision ; MLflow : v2 `production-ready`, alias `champion` | nouvelle version qualifiée et promue (+37,7 %) |
-| 6 | `curl -s localhost:8000/model` (attendre ≤ 15 s) | version 2 | l'API suit l'alias sans redémarrage |
-| 7 | `docker compose stop mlflow` puis `… atelier.py replay` puis `… atelier.py trigger` | Prefect : Retry 1/2, 2/2, Failed ; `curl /predict` répond toujours | **incident 2** : dépendance indisponible, l'API continue |
-| 8 | `docker compose up -d mlflow` puis `… atelier.py trigger` | v3 qualifiée mais **non sélectionnée** | qualifiée ≠ promue : moins bonne que v2 |
-| 9 | `docker compose exec pipeline python select_model.py --rollback --actor hugo --reason "démo"` | MLflow : alias `champion` sur v1, `previous-champion` sur v2 ; `/model` → 1 | retour arrière en une commande, tracé |
-| 10 | Locust (`:8089`) : 50 utilisateurs pendant 30 s | Grafana : débit, latence p95, MAE en ligne, prédictions par version | supervision en direct |
-
-`<EXAMPLE>` :
-`{"season":3,"yr":1,"mnth":7,"hr":17,"holiday":0,"weekday":3,"workingday":1,"weathersit":1,"temp":0.74,"atemp":0.68,"hum":0.45,"windspeed":0.19}`
-
-Les numéros de version et les MAE peuvent légèrement différer de ceux du deck si l'ordre des
-lots change : commenter ce qu'on voit, pas ce qu'on a appris par cœur.
+Le scénario complet, testé depuis une pile vide, est dans
+[docs/DEMONSTRATION.md](../DEMONSTRATION.md) : préparation, onglets à ouvrir, puis dix sections
+(démarrage de zéro, nominal, lot invalide, nouvelle version, MLflow arrêté, règles de mise en
+service et retour arrière, PostgreSQL arrêté, charge, worker tué, retour à l'automatique), avec
+les commandes, ce qu'on doit voir et les durées mesurées. Les numéros de version et les MAE
+peuvent légèrement différer si l'ordre des lots change : commenter ce qu'on voit, pas ce qu'on a
+appris par cœur.
 
 ### Si quelque chose casse
 
@@ -152,8 +124,8 @@ pas son dernier mois (test interne).
 
 ## Check-list de la veille
 
-- [ ] pile neuve lancée, v1 servie, onglets ouverts
-- [ ] commandes de la démo prêtes (copier-coller), `<EXAMPLE>` sous la main
+- [ ] images construites avec `GIT_COMMIT`, pile vidée (`docker compose down -v`), onglets ouverts
+- [ ] [docs/DEMONSTRATION.md](../DEMONSTRATION.md) ouvert pour copier-coller les commandes
 - [ ] deck Figma ouvert sur la page 5MLDE, notes « À dire » relues
 - [ ] chacun sait expliquer les 8 attendus du cahier des charges
 - [ ] Docker Desktop avec assez de ressources (≥ 4 vCPU, 6 Go conseillés)
