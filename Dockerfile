@@ -26,6 +26,9 @@ USER app
 ENV BIKESHARE_DATA_DIR=/data
 
 ARG GIT_COMMIT=dev
-ENV GIT_COMMIT=$GIT_COMMIT
+# Git n'est pas installé : la révision tracée vient de GIT_COMMIT, et GitPython (importé
+# par MLflow) ne doit pas noyer les journaux sous son avertissement de démarrage.
+ENV GIT_COMMIT=$GIT_COMMIT \
+    GIT_PYTHON_REFRESH=quiet
 EXPOSE 8000
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
