@@ -18,6 +18,7 @@ l'objet du projet est la chaîne opérationnelle, ses décisions et sa reproduct
 - Synthèse des choix, preuves d'intégration, tests de charge, dimensionnement et limites : [docs/SYNTHESE.md](docs/SYNTHESE.md)
 - Provenance, licence et rejeu des données : [data/PROVENANCE.md](data/PROVENANCE.md)
 - Exploration et justification des choix de modélisation : [exploration.ipynb](exploration.ipynb)
+- Guide pour comprendre le projet de bout en bout et préparer la soutenance : [docs/guide/](docs/guide/README.md)
 
 ## Démarrage en une commande
 
@@ -33,8 +34,14 @@ Aucune donnée ni aucun secret à fournir. Au démarrage :
 1. le worker télécharge l'archive UCI et vérifie ses empreintes SHA-256 ;
 2. il livre l'historique initial (14 mois, janvier 2011 → février 2012) dans `landing/` ;
 3. le flow `bike-pipeline` (toutes les 2 min) valide, intègre, entraîne, qualifie et sélectionne :
-   **le premier modèle est servi environ 2 minutes après le lancement** ;
+   **le premier modèle est servi environ 2 minutes après le démarrage des conteneurs** (compter
+   4 minutes de plus au tout premier lancement, le temps de construire l'image) ;
 4. le flow `bike-replay` (toutes les 10 min) livre le mois suivant, jusqu'à octobre 2012.
+
+Git n'est pas installé dans l'image : pour que MLflow trace la révision exacte du code (tag
+`code.git_revision`, `dev` par défaut), la passer au build :
+`GIT_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`. Les sources sont archivées dans
+chaque run dans tous les cas.
 
 | Service | URL | Rôle |
 |---|---|---|
